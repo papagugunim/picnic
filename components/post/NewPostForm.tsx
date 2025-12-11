@@ -17,21 +17,9 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import ImageUpload from './ImageUpload'
 import { createClient } from '@/lib/supabase/client'
-import {
-  CATEGORIES,
-  TRADE_METHODS,
-  MOSCOW_NEIGHBORHOODS,
-  SPB_NEIGHBORHOODS,
-} from '@/lib/constants'
+import { CATEGORIES } from '@/lib/constants'
 
 const postSchema = z.object({
   title: z.string().min(2, '제목은 최소 2자 이상이어야 합니다').max(100, '제목은 최대 100자까지 가능합니다'),
@@ -41,9 +29,6 @@ const postSchema = z.object({
     '올바른 가격을 입력해주세요'
   ),
   category: z.string().min(1, '카테고리를 선택해주세요'),
-  tradeMethod: z.array(z.string()).min(1, '거래 방법을 최소 1개 이상 선택해주세요'),
-  city: z.string().min(1, '도시를 선택해주세요'),
-  neighborhood: z.string().min(1, '지역을 선택해주세요'),
 })
 
 type PostFormValues = z.infer<typeof postSchema>
@@ -61,15 +46,8 @@ export default function NewPostForm() {
       description: '',
       price: '',
       category: '',
-      tradeMethod: [],
-      city: '',
-      neighborhood: '',
     },
   })
-
-  const selectedCity = form.watch('city')
-
-  const neighborhoods = selectedCity === 'Moscow' ? MOSCOW_NEIGHBORHOODS : SPB_NEIGHBORHOODS
 
   async function uploadImages(userId: string, postId: string): Promise<string[]> {
     const supabase = createClient()
@@ -116,6 +94,23 @@ export default function NewPostForm() {
         return
       }
 
+      // 사용자 프로필에서 도시와 지하철역 정보 가져오기
+      const { data: profile, error: profileError } = await supabase
+        .from('profiles')
+        .select('city, preferred_metro_stations')
+        .eq('id', user.id)
+        .single()
+
+      if (profileError || !profile) {
+        setError('프로필 정보를 가져올 수 없습니다')
+        return
+      }
+
+      if (!profile.city) {
+        setError('설정에서 도시를 먼저 선택해주세요')
+        return
+      }
+
       // 임시 post ID 생성 (이미지 업로드용)
       const tempPostId = crypto.randomUUID()
 
@@ -126,27 +121,37 @@ export default function NewPostForm() {
       }
 
       // 게시물 생성
+      const postData = {
+        id: tempPostId,
+        author_id: user.id,
+        title: values.title,
+        description: values.description,
+        price: values.price ? parseInt(values.price) : null,
+        category: values.category,
+        images: imageUrls,
+        city: profile.city,
+        neighborhood: profile.city, // 일단 city를 neighborhood에도 저장
+        preferred_metro_stations: profile.preferred_metro_stations || [], // 프로필의 지하철역 정보 저장
+        trade_method: [], // 빈 배열로 설정
+        status: 'active',
+      }
+
+      console.log('Inserting post data:', postData)
+
       const { data: post, error: postError } = await supabase
         .from('posts')
-        .insert({
-          id: tempPostId,
-          author_id: user.id,
-          title: values.title,
-          description: values.description,
-          price: values.price ? parseInt(values.price) : null,
-          category: values.category,
-          images: imageUrls,
-          city: values.city,
-          neighborhood: values.neighborhood,
-          trade_method: values.tradeMethod,
-          status: 'active',
-        })
+        .insert(postData)
         .select()
         .single()
 
       if (postError) {
         console.error('Post creation error:', postError)
-        setError('게시물 작성 중 오류가 발생했습니다')
+        console.error('Error details:', JSON.stringify(postError, null, 2))
+        console.error('Error message:', postError.message)
+        console.error('Error code:', postError.code)
+        console.error('Error hint:', postError.hint)
+        console.error('Error details:', postError.details)
+        setError(`게시물 작성 중 오류가 발생했습니다: ${postError.message || JSON.stringify(postError)}`)
         return
       }
 
@@ -210,149 +215,64 @@ export default function NewPostForm() {
           )}
         />
 
-        {/* 가격 & 카테고리 */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <FormField
-            control={form.control}
-            name="price"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>가격 (루블)</FormLabel>
-                <FormControl>
-                  <Input
-                    type="text"
-                    placeholder="무료나눔은 0 또는 비워두세요"
-                    {...field}
-                    className="glass"
-                  />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          <FormField
-            control={form.control}
-            name="category"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>카테고리</FormLabel>
-                <Select onValueChange={field.onChange} defaultValue={field.value}>
-                  <FormControl>
-                    <SelectTrigger className="glass">
-                      <SelectValue placeholder="카테고리 선택" />
-                    </SelectTrigger>
-                  </FormControl>
-                  <SelectContent>
-                    {CATEGORIES.map((cat) => (
-                      <SelectItem key={cat.value} value={cat.value}>
-                        {cat.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-        </div>
-
-        {/* 거래 방법 (다중 선택) */}
+        {/* 가격 */}
         <FormField
           control={form.control}
-          name="tradeMethod"
+          name="price"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>거래 방법</FormLabel>
-              <div className="flex gap-4">
-                {TRADE_METHODS.map((method) => (
-                  <label
-                    key={method.value}
-                    className="flex items-center gap-2 cursor-pointer"
-                  >
-                    <input
-                      type="checkbox"
-                      value={method.value}
-                      checked={field.value?.includes(method.value)}
-                      onChange={(e) => {
-                        const checked = e.target.checked
-                        const value = e.target.value
-                        if (checked) {
-                          field.onChange([...field.value, value])
-                        } else {
-                          field.onChange(field.value.filter((v) => v !== value))
-                        }
-                      }}
-                      className="w-4 h-4"
-                    />
-                    <span className="text-sm">{method.label}</span>
-                  </label>
-                ))}
-              </div>
+              <FormLabel>가격 (루블)</FormLabel>
+              <FormControl>
+                <Input
+                  type="text"
+                  placeholder="무료나눔은 0 또는 비워두세요"
+                  value={field.value ? Number(field.value).toLocaleString() : ''}
+                  onChange={(e) => {
+                    // 숫자만 추출
+                    const numericValue = e.target.value.replace(/[^0-9]/g, '')
+                    field.onChange(numericValue)
+                  }}
+                  className="glass"
+                />
+              </FormControl>
               <FormMessage />
             </FormItem>
           )}
         />
 
-        {/* 도시 & 지역 */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <FormField
-            control={form.control}
-            name="city"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>도시</FormLabel>
-                <Select
-                  onValueChange={(value) => {
-                    field.onChange(value)
-                    form.setValue('neighborhood', '') // 도시 변경 시 지역 초기화
-                  }}
-                  defaultValue={field.value}
-                >
-                  <FormControl>
-                    <SelectTrigger className="glass">
-                      <SelectValue placeholder="도시 선택" />
-                    </SelectTrigger>
-                  </FormControl>
-                  <SelectContent>
-                    <SelectItem value="Moscow">Moscow / 모스크바</SelectItem>
-                    <SelectItem value="Saint Petersburg">Saint Petersburg / 상트페테르부르크</SelectItem>
-                  </SelectContent>
-                </Select>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
+        {/* 카테고리 */}
+        <FormField
+          control={form.control}
+          name="category"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>카테고리</FormLabel>
+              <FormControl>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                  {CATEGORIES.map((cat) => (
+                    <button
+                      key={cat.value}
+                      type="button"
+                      onClick={() => field.onChange(cat.value)}
+                      className={`
+                        px-4 py-3 rounded-lg border-2 transition-all
+                        ${
+                          field.value === cat.value
+                            ? 'border-primary bg-primary/10 text-primary font-semibold'
+                            : 'border-border bg-background hover:border-primary/50'
+                        }
+                      `}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
 
-          <FormField
-            control={form.control}
-            name="neighborhood"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>지역</FormLabel>
-                <Select
-                  onValueChange={field.onChange}
-                  defaultValue={field.value}
-                  disabled={!selectedCity}
-                >
-                  <FormControl>
-                    <SelectTrigger className="glass">
-                      <SelectValue placeholder="지역 선택" />
-                    </SelectTrigger>
-                  </FormControl>
-                  <SelectContent>
-                    {neighborhoods.map((neighborhood) => (
-                      <SelectItem key={neighborhood.value} value={neighborhood.value}>
-                        {neighborhood.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-        </div>
 
         {/* 에러 메시지 */}
         {error && (
