@@ -12,7 +12,7 @@
 - **실시간 채팅**: 1:1 채팅을 통한 거래 협의
 - **커뮤니티 게시판**: 정보 공유 및 소통 공간
 - **사용자 리뷰**: 거래 후 평가 시스템
-- **지역 기반 필터링**: Moscow, Saint Petersburg 및 세부 지역별 검색
+- **지역 기반 필터링**: 해외 주요 거주 도시 및 세부 지역별 검색
 - **지도 통합**: Yandex Maps를 통한 위치 기반 서비스
 
 ## 🛠 기술 스택
@@ -140,8 +140,7 @@ picnic/
 
 ## 🗺 지원 지역
 
-- **Moscow** (모스크바): 8개 주요 지역
-- **Saint Petersburg** (상트페테르부르크): 5개 주요 지역
+- 해외 주요 거주 도시 및 세부 권역별 필터링 지원
 
 ## 📦 데이터베이스 스키마
 
@@ -224,4 +223,4 @@ npm run build
 
 ---
 
-**Made with ❤️ for Korean community in Russia**
+**Made with ❤️ for Korean expat communities**
