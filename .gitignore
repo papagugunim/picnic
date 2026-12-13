@@ -40,3 +40,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 .env*.local
+
+# local tool config (machine-specific paths/secrets)
+.claude/settings.local.json
+
+# local memo/scratch files
+*.rtf
