@@ -46,3 +46,6 @@ next-env.d.ts
 
 # local memo/scratch files
 *.rtf
+
+# local backup archives (private copies kept in Google Drive, never in the repo)
+backups/
